@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>محاكي CAD المتقدم: ونش رفع بنظام Cycloidal Gear</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <style>
+        body { font-family: 'Cairo', sans-serif; background-color: #0f172a; color: #e2e8f0; overflow-x: hidden; }
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.95); border: 1px solid rgba(100, 116, 139, 0.5);
+            border-radius: 0.75rem; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+        }
+        input[type=range] { accent-color: #38bdf8; width: 100%; }
+        .value-badge {
+            background-color: #0369a1; color: white; padding: 0.1rem 0.6rem;
+            border-radius: 0.25rem; font-size: 0.85rem; font-weight: bold;
+            font-family: monospace; direction: ltr; border: 1px solid #38bdf8;
+        }
+        details {
+            background: rgba(15, 23, 42, 0.6); border: 1px solid #475569;
+            border-radius: 0.5rem; margin-bottom: 0.5rem; overflow: hidden; transition: all 0.2s;
+        }
+        details[open] { border-color: #38bdf8; }
+        summary {
+            padding: 0.6rem 1rem; cursor: pointer; font-weight: 700; font-size: 0.9rem;
+            display: flex; justify-content: space-between; align-items: center; outline: none; color: #bae6fd;
+        }
+        summary::-webkit-details-marker { display: none; }
+        .details-content {
+            padding: 1rem; font-size: 0.85rem; color: #cbd5e1;
+            border-top: 1px solid #475569; line-height: 1.7; background: rgba(2, 6, 23, 0.8);
+        }
+        
+        #canvas-container {
+            width: 100%; height: 68vh; border-radius: 0.5rem; overflow: hidden; position: relative;
+            background: radial-gradient(circle at center, #ffffff 0%, #94a3b8 100%);
+            border: 2px solid #64748b; box-shadow: inset 0 0 40px rgba(0,0,0,0.2);
+        }
+        .overlay-tools {
+            position: absolute; top: 10px; right: 10px; display: flex; flex-direction: column; gap: 8px;
+        }
+        .overlay-tools label, .overlay-tools button {
+            background: rgba(255, 255, 255, 0.9); color: #0f172a; padding: 6px 12px;
+            border-radius: 6px; font-weight: bold; font-size: 0.8rem; cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3); border: 1px solid #94a3b8; transition: all 0.2s; text-align: right;
+        }
+        .overlay-tools label:hover, .overlay-tools button:hover { background: #f1f5f9; transform: translateY(-2px); }
+        .dim-row {
+            display: flex; justify-content: space-between; padding: 0.3rem 0;
+            border-bottom: 1px dashed #475569; font-size: 0.85rem;
+        }
+        .dim-row:last-child { border-bottom: none; }
+        .dim-val { color: #38bdf8; font-weight: bold; font-family: monospace; direction: ltr;}
+        
+        .tree-item {
+            display: flex; align-items: center; padding: 4px 8px; border-radius: 4px; transition: background 0.2s;
+            cursor: pointer; font-size: 0.85rem;
+        }
+        .tree-item:hover { background: rgba(56, 189, 248, 0.1); }
+        .tree-item input { margin-left: 8px; width: 14px; height: 14px; accent-color: #0ea5e9; }
+    </style>
+</head>
+<body class="min-h-screen p-4 lg:p-6">
+
+    <div class="max-w-[1600px] mx-auto">
+        <header class="text-center mb-6">
+            <h1 class="text-3xl lg:text-3xl font-extrabold text-sky-400 mb-1">بيئة CAD التفاعلية: ونش رفع بنظام Cycloidal Gear</h1>
+            <p class="text-slate-400 text-sm">محاكاة رفع الأحمال الثقيلة وعرض شجرة التجميع والمقاطع العرضية</p>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            
+            <!-- لوحة التحكم -->
+            <div class="lg:col-span-3 glass-panel p-4 h-fit">
+                
+                <!-- شجرة التجميع (Assembly Tree) -->
+                <div class="bg-slate-900/90 p-3 rounded border border-sky-600 mb-4">
+                    <div class="flex justify-between items-center border-b border-slate-700 pb-2 mb-2">
+                        <h3 class="text-sm font-bold text-sky-400">🌳 شجرة التجميع (Assembly)</h3>
+                    </div>
+                    <div class="flex gap-2 mb-3">
+                        <button onclick="presetGearOnly()" class="flex-1 bg-sky-700 hover:bg-sky-600 text-white text-xs py-1 rounded">⚙️ عرض الترس فقط</button>
+                        <button onclick="presetShowAll()" class="flex-1 bg-slate-600 hover:bg-slate-500 text-white text-xs py-1 rounded">👁️ إظهار الكل</button>
+                    </div>
+                    <div class="space-y-1 text-slate-300">
+                        <label class="tree-item"><input type="checkbox" id="vis_motor" checked> المحرك الكهربائي (Motor)</label>
+                        <label class="tree-item"><input type="checkbox" id="vis_coupling" checked> الوصلة المرنة (Coupling)</label>
+                        <label class="tree-item"><input type="checkbox" id="vis_shell" checked> غلاف المبيت (Housing Shell)</label>
+                        <label class="tree-item"><input type="checkbox" id="vis_cam" checked> الكامة والرولمان (Cam & Bearing)</label>
+                        <label class="tree-item"><input type="checkbox" id="vis_disc" checked> القرص المتأرجح (Cycloidal Disc)</label>
+                        <label class="tree-item"><input type="checkbox" id="vis_outpins" checked> دبابيس وحامل الخرج (Carrier)</label>
+                        <label class="tree-item"><input type="checkbox" id="vis_winch" checked> بكرة الونش والحمل (Winch & Load)</label>
+                    </div>
+                </div>
+
+                <h2 class="text-md font-bold text-sky-400 mb-2 border-b border-sky-800 pb-1">⚙️ الأبعاد والمعطيات</h2>
+                <div class="space-y-3">
+                    <div class="bg-slate-800/80 p-3 rounded border border-slate-600">
+                        <div class="mb-2">
+                            <label class="flex justify-between text-xs text-slate-300 mb-1">
+                                <span>قدرة المحرك</span><span id="val_power" class="value-badge">1.0 kW</span>
+                            </label>
+                            <input type="range" id="in_power" min="0.1" max="5" step="0.1" value="1.0">
+                        </div>
+                        <div class="mb-2">
+                            <label class="flex justify-between text-xs text-slate-300 mb-1">
+                                <span>السرعة (RPM)</span><span id="val_speed" class="value-badge">1450</span>
+                            </label>
+                            <input type="range" id="in_speed" min="100" max="3000" step="50" value="1450">
+                        </div>
+                        <div>
+                            <label class="flex justify-between text-xs text-slate-300 mb-1">
+                                <span>عدد الأسنان (L)</span><span id="val_lobes" class="value-badge">16</span>
+                            </label>
+                            <input type="range" id="in_lobes" min="7" max="40" step="1" value="16">
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-800/80 p-3 rounded border border-slate-600">
+                        <div class="mb-2">
+                            <label class="flex justify-between text-xs text-slate-300 mb-1">
+                                <span>حجم المبيت (R)</span><span id="val_R" class="value-badge">50 mm</span>
+                            </label>
+                            <input type="range" id="in_R" min="30" max="120" step="1" value="50">
+                        </div>
+                        <div class="mb-2">
+                            <label class="flex justify-between text-xs text-slate-300 mb-1">
+                                <span>اللامركزية (E)</span><span id="val_E" class="value-badge">1.5 mm</span>
+                            </label>
+                            <input type="range" id="in_E" min="0.5" max="4" step="0.1" value="1.5">
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-800/80 p-3 rounded border border-slate-600">
+                        <div class="mb-2">
+                            <label class="flex justify-between text-xs text-slate-300 mb-1">
+                                <span>كتلة الحمل (Mass)</span><span id="val_mass" class="value-badge !bg-rose-700">150 kg</span>
+                            </label>
+                            <input type="range" id="in_mass" min="10" max="1000" step="10" value="150">
+                        </div>
+                        <div>
+                            <label class="flex justify-between text-xs text-slate-300 mb-1">
+                                <span>نصف قطر البكرة (R_drum)</span><span id="val_drum" class="value-badge !bg-rose-700">0.08 m</span>
+                            </label>
+                            <input type="range" id="in_drum" min="0.05" max="0.3" step="0.01" value="0.08">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- شاشة CAD -->
+            <div class="lg:col-span-6 flex flex-col gap-3">
+                <div id="status_bar" class="p-2 rounded font-bold text-center text-sm border transition-all">جاري التهيئة...</div>
+                
+                <div id="canvas-container">
+                    <div class="overlay-tools">
+                        <label class="flex items-center">
+                            <input type="checkbox" id="chk_section" class="mr-2 ml-2 w-4 h-4"> 🔪 القطاع العرضي (Section)
+                        </label>
+                        <label class="flex items-center">
+                            <input type="checkbox" id="chk_explode" class="mr-2 ml-2 w-4 h-4"> 🚀 تفكيك الأجزاء (Explode)
+                        </label>
+                    </div>
+                    <div style="position:absolute; bottom:5px; left:5px; color:#475569; font-size:11px; font-weight:bold;">
+                        Orbit: Left Click | Pan: Right Click | Zoom: Scroll
+                    </div>
+                </div>
+            </div>
+
+            <!-- لوحة النتائج -->
+            <div class="lg:col-span-3 flex flex-col gap-3">
+                <div class="glass-panel p-4 h-full overflow-y-auto custom-scrollbar" style="max-height: 85vh;">
+                    <h2 class="text-md font-bold text-emerald-400 mb-3 border-b border-emerald-800 pb-1">📊 التحليل الهندسي للونش</h2>
+
+                    <details open>
+                        <summary>أداء الرفع والكينماتيكا</summary>
+                        <div class="details-content">
+                            <div class="flex justify-between mb-1"><span>نسبة التخفيض:</span> <strong class="text-sky-300" id="out_ratio">1:16</strong></div>
+                            <div class="flex justify-between mb-1"><span>سرعة البكرة:</span> <strong class="text-emerald-400" id="out_rpm">90.6 RPM</strong></div>
+                            <hr class="border-slate-600 my-1">
+                            <div class="flex justify-between mb-1"><span>عزم المحرك المباشر:</span> <strong class="text-yellow-400" id="out_tin">6.6 Nm</strong></div>
+                            <div class="flex justify-between mb-1"><span>عزم الونش الجبار:</span> <strong class="text-emerald-400" id="out_tout">94.8 Nm</strong></div>
+                            <div class="flex justify-between mb-1"><span>العزم المطلوب للرفع:</span> <strong class="text-rose-400" id="out_tload">117.7 Nm</strong></div>
+                            <hr class="border-slate-600 my-1">
+                            <div class="flex justify-between"><span>معامل الأمان (FoS):</span> <strong class="text-white bg-emerald-600 px-2 rounded" id="out_fos">1.43</strong></div>
+                        </div>
+                    </details>
+
+                    <details open>
+                        <summary>كيف يُحسب عزم הونش؟</summary>
+                        <div class="details-content text-xs">
+                            عزم الحمل يُحسب بضرب الكتلة المرفوعة في عجلة الجاذبية في مسافة ذراع العزم (وهي <strong>نصف قطر بكرة الونش $R_{drum}$</strong>).<br><br>
+                            $T_{load} = M \times 9.81 \times R_{drum}$<br><br>
+                            <span class="text-sky-300 font-bold">💡 نصيحة هندسية:</span> إذا كان الحمل ثقيلاً جداً والمحرك لا يستطيع رفعه، قم بتصغير "نصف قطر البكرة"، هذا سيقلل العزم المطلوب للرفع، ولكنه سيجعل سرعة الرفع أبطأ (قانون بقاء الطاقة).
+                        </div>
+                    </details>
+
+                    <div class="mt-3 pt-3 border-t border-slate-600">
+                        <h3 class="text-sm font-bold text-sky-300 mb-2">أبعاد التصنيع (CAD Dimensions)</h3>
+                        <div class="space-y-1">
+                            <div class="dim-row"><span>قطر المبيت الخارجي</span><span class="dim-val" id="dim_housing">120.0 mm</span></div>
+                            <div class="dim-row"><span>أقصى قطر للقرص</span><span class="dim-val" id="dim_disc">113.0 mm</span></div>
+                            <div class="dim-row"><span>قطر الكامة اللامركزية</span><span class="dim-val" id="dim_cam_od">36.0 mm</span></div>
+                            <div class="dim-row"><span>قطر بكرة الونش</span><span class="dim-val" id="dim_drum_od">160.0 mm</span></div>
+                            <div class="dim-row"><span>قطر ثقوب القرص</span><span class="dim-val" id="dim_hole">15.5 mm</span></div>
+                            <div class="dim-row"><span>قطر عمود الموتور</span><span class="dim-val" id="dim_shaft_in">24.0 mm</span></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- State ---
+        let params = {
+            power: 1.0, N_in: 1450, L: 16, R: 50, E: 1.5,
+            mass: 150, drum_r: 0.08, efficiency: 0.90, thickness: 15,
+            isExploded: false, isSection: false
+        };
+        let derived = {}; 
+        let angleIn = 0;
+
+        // --- DOM Elements ---
+        const ui = {
+            in_power: document.getElementById('in_power'), val_power: document.getElementById('val_power'),
+            in_speed: document.getElementById('in_speed'), val_speed: document.getElementById('val_speed'),
+            in_lobes: document.getElementById('in_lobes'), val_lobes: document.getElementById('val_lobes'),
+            in_R: document.getElementById('in_R'), val_R: document.getElementById('val_R'),
+            in_E: document.getElementById('in_E'), val_E: document.getElementById('val_E'),
+            in_mass: document.getElementById('in_mass'), val_mass: document.getElementById('val_mass'),
+            in_drum: document.getElementById('in_drum'), val_drum: document.getElementById('val_drum'),
+            
+            chk_explode: document.getElementById('chk_explode'), chk_section: document.getElementById('chk_section'),
+            
+            vis_motor: document.getElementById('vis_motor'), vis_coupling: document.getElementById('vis_coupling'),
+            vis_shell: document.getElementById('vis_shell'), vis_cam: document.getElementById('vis_cam'), 
+            vis_disc: document.getElementById('vis_disc'), vis_outpins: document.getElementById('vis_outpins'), 
+            vis_winch: document.getElementById('vis_winch'),
+
+            status_bar: document.getElementById('status_bar'),
+            out_ratio: document.getElementById('out_ratio'), out_rpm: document.getElementById('out_rpm'), 
+            out_tin: document.getElementById('out_tin'), out_tout: document.getElementById('out_tout'), 
+            out_tload: document.getElementById('out_tload'), out_fos: document.getElementById('out_fos'),
+            
+            dim_housing: document.getElementById('dim_housing'), dim_disc: document.getElementById('dim_disc'), 
+            dim_cam_od: document.getElementById('dim_cam_od'), dim_drum_od: document.getElementById('dim_drum_od'), 
+            dim_hole: document.getElementById('dim_hole'), dim_shaft_in: document.getElementById('dim_shaft_in')
+        };
+
+        // --- Three.js Setup (CAD Style) ---
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        
+        // Clipping Plane for Section View
+        const globalClipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
+        
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        renderer.localClippingEnabled = true; 
+        container.appendChild(renderer.domElement);
+
+        const camera = new THREE.PerspectiveCamera(40, container.clientWidth / container.clientHeight, 1, 4000);
+        camera.position.set(250, 250, 400); 
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.target.set(0, -50, 0);
+
+        // Lighting
+        const hemiLight = new THREE.HemisphereLight(0xffffff, 0x444444, 0.6);
+        scene.add(hemiLight);
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        dirLight.position.set(200, 300, 250);
+        scene.add(dirLight);
+        const backLight = new THREE.DirectionalLight(0xffffff, 0.5);
+        backLight.position.set(-200, -200, -250);
+        scene.add(backLight);
+
+        // --- 3D Groups for Assembly Tree ---
+        const mainAssembly = new THREE.Group();
+        scene.add(mainAssembly);
+
+        const grp_motor = new THREE.Group();     
+        const grp_coupling = new THREE.Group();     
+        const grp_shell = new THREE.Group();   
+        const grp_cam = new THREE.Group();   
+        let grp_disc; 
+        const grp_outpins = new THREE.Group();    
+        const grp_winch = new THREE.Group(); // Handles the vertical motion
+        const grp_drum = new THREE.Group();  // Handles rotation
+
+        mainAssembly.add(grp_motor);
+        mainAssembly.add(grp_coupling);
+        mainAssembly.add(grp_shell);
+        mainAssembly.add(grp_cam);
+        mainAssembly.add(grp_outpins);
+        mainAssembly.add(grp_winch);
+        grp_winch.add(grp_drum);
+
+        // --- CAD Materials ---
+        const matProps = { clippingPlanes: [globalClipPlane], clipShadows: true };
+        
+        const matMotor = new THREE.MeshPhysicalMaterial({ color: 0x2c3e50, metalness: 0.3, roughness: 0.6, ...matProps }); 
+        const matFins = new THREE.MeshPhysicalMaterial({ color: 0x1a252f, metalness: 0.3, roughness: 0.7, ...matProps });
+        const matShaft = new THREE.MeshPhysicalMaterial({ color: 0xdcdde1, metalness: 0.9, roughness: 0.2, ...matProps }); 
+        const matCoupling = new THREE.MeshPhysicalMaterial({ color: 0xe67e22, metalness: 0.5, roughness: 0.4, ...matProps }); 
+        const matHousingSolid = new THREE.MeshPhysicalMaterial({ color: 0x7f8c8d, metalness: 0.6, roughness: 0.5, ...matProps }); 
+        const matHousingPins = new THREE.MeshPhysicalMaterial({ color: 0xbdc3c7, metalness: 0.9, roughness: 0.3, ...matProps }); 
+        const matCamObj = new THREE.MeshPhysicalMaterial({ color: 0xc0392b, metalness: 0.7, roughness: 0.3, ...matProps }); 
+        const matBearing = new THREE.MeshPhysicalMaterial({ color: 0xf1c40f, metalness: 0.9, roughness: 0.2, ...matProps }); 
+        const matDiscObj = new THREE.MeshPhysicalMaterial({ color: 0x2980b9, metalness: 0.6, roughness: 0.4, ...matProps }); 
+        const matDiscError = new THREE.MeshPhysicalMaterial({ color: 0xe74c3c, metalness: 0.6, roughness: 0.4, ...matProps });
+        const matOutputPinsObj = new THREE.MeshPhysicalMaterial({ color: 0x27ae60, metalness: 0.8, roughness: 0.3, ...matProps }); 
+        const matCarrier = new THREE.MeshPhysicalMaterial({ color: 0x2c3e50, metalness: 0.7, roughness: 0.4, ...matProps }); 
+        const matDrum = new THREE.MeshPhysicalMaterial({ color: 0x576574, metalness: 0.7, roughness: 0.5, ...matProps }); 
+        const matRope = new THREE.MeshPhysicalMaterial({ color: 0x222f3e, roughness: 0.8, ...matProps }); // Dark grey wire
+        const matMassObj = new THREE.MeshPhysicalMaterial({ color: 0xd35400, roughness: 0.6, ...matProps }); 
+
+        function createCADMesh(geometry, material, angleThreshold = 30) {
+            const group = new THREE.Group();
+            const mesh = new THREE.Mesh(geometry, material);
+            group.add(mesh);
+            const edgesGeo = new THREE.EdgesGeometry(geometry, angleThreshold);
+            const edgesMat = new THREE.LineBasicMaterial({ color: 0x000000, linewidth: 1, clippingPlanes: [globalClipPlane] });
+            const edges = new THREE.LineSegments(edgesGeo, edgesMat);
+            group.add(edges);
+            return group;
+        }
+
+        function clearGroup(group) {
+            while(group.children.length > 0){ 
+                const child = group.children[0];
+                if(child.isGroup) clearGroup(child); 
+                if(child.geometry) child.geometry.dispose();
+                group.remove(child); 
+            }
+        }
+
+        // Preset Functions
+        function presetGearOnly() {
+            ui.vis_motor.checked = false; ui.vis_coupling.checked = false;
+            ui.vis_shell.checked = false; ui.vis_winch.checked = false;
+            ui.vis_cam.checked = true; ui.vis_disc.checked = true; ui.vis_outpins.checked = true;
+            updateVisibility();
+        }
+        function presetShowAll() {
+            ui.vis_motor.checked = true; ui.vis_coupling.checked = true;
+            ui.vis_shell.checked = true; ui.vis_winch.checked = true;
+            ui.vis_cam.checked = true; ui.vis_disc.checked = true; ui.vis_outpins.checked = true;
+            updateVisibility();
+        }
+        window.presetGearOnly = presetGearOnly;
+        window.presetShowAll = presetShowAll;
+
+        function updateVisibility() {
+            grp_motor.visible = ui.vis_motor.checked;
+            grp_coupling.visible = ui.vis_coupling.checked;
+            grp_shell.visible = ui.vis_shell.checked;
+            grp_cam.visible = ui.vis_cam.checked;
+            if(grp_disc) grp_disc.visible = ui.vis_disc.checked;
+            grp_outpins.visible = ui.vis_outpins.checked;
+            grp_winch.visible = ui.vis_winch.checked;
+        }
+
+        function updateCalculations() {
+            params.power = parseFloat(ui.in_power.value);
+            params.N_in = parseFloat(ui.in_speed.value);
+            params.L = parseInt(ui.in_lobes.value);
+            params.R = parseFloat(ui.in_R.value);
+            params.E = parseFloat(ui.in_E.value);
+            params.mass = parseFloat(ui.in_mass.value);
+            params.drum_r = parseFloat(ui.in_drum.value);
+            
+            params.isExploded = ui.chk_explode.checked;
+            params.isSection = ui.chk_section.checked;
+            globalClipPlane.constant = params.isSection ? 0 : 2000;
+
+            ui.val_power.innerText = params.power.toFixed(1) + " kW";
+            ui.val_speed.innerText = params.N_in;
+            ui.val_lobes.innerText = params.L;
+            ui.val_R.innerText = params.R + " mm";
+            ui.val_E.innerText = params.E.toFixed(1) + " mm";
+            ui.val_mass.innerText = params.mass + " kg";
+            ui.val_drum.innerText = params.drum_r.toFixed(2) + " m";
+
+            // Physics & Kinematics
+            derived.P = params.L + 1; 
+            derived.ratio = params.L;
+            derived.N_out = params.N_in / derived.ratio;
+            derived.T_in = (60 * params.power * 1000) / (2 * Math.PI * params.N_in);
+            derived.T_out = derived.T_in * derived.ratio * params.efficiency;
+            
+            // Winch Load Torque = M * g * R_drum
+            derived.T_load = params.mass * 9.81 * params.drum_r;
+            derived.FoS = derived.T_out / derived.T_load;
+
+            // Dimensions
+            derived.R_r = params.R * 0.1; 
+            derived.R_out = params.R * 0.6; 
+            derived.D_pin_out = params.R * 0.25; 
+            derived.D_hole = derived.D_pin_out + (2 * params.E);
+            derived.housing_OD = 2 * (params.R + derived.R_r + 15);
+            derived.thickness = params.R * 0.24;
+            
+            derived.motorRadius = Math.max(40, params.power * 25);
+            
+            derived.shaft_in = 14;
+            if(params.power >= 1.0) derived.shaft_in = 24;
+            derived.shaft_out = Math.max(20, Math.round(10 * Math.pow(derived.T_out / 10, 0.333)));
+
+            derived.cam_OD = derived.shaft_in + 12;
+            derived.brg_ID = derived.cam_OD;
+            derived.brg_OD = derived.brg_ID + 12;
+
+            // Update UI
+            ui.out_ratio.innerText = `1:${derived.ratio}`;
+            ui.out_rpm.innerText = derived.N_out.toFixed(1) + " RPM";
+            ui.out_tin.innerText = derived.T_in.toFixed(2) + " Nm";
+            ui.out_tout.innerText = derived.T_out.toFixed(1) + " Nm";
+            ui.out_tload.innerText = derived.T_load.toFixed(1) + " Nm";
+            
+            ui.out_fos.innerText = derived.FoS.toFixed(2);
+            if(derived.FoS < 1) ui.out_fos.className = "text-white bg-red-600 px-2 rounded";
+            else ui.out_fos.className = "text-white bg-emerald-600 px-2 rounded";
+
+            ui.dim_housing.innerText = derived.housing_OD.toFixed(1) + " mm";
+            ui.dim_disc.innerText = (2*(params.R + derived.R_r + params.E)).toFixed(1) + " mm";
+            ui.dim_cam_od.innerText = derived.cam_OD.toFixed(1) + " mm";
+            ui.dim_drum_od.innerText = (params.drum_r * 2000).toFixed(1) + " mm"; // R_drum is in meters
+            ui.dim_hole.innerText = derived.D_hole.toFixed(1) + " mm";
+            ui.dim_shaft_in.innerText = derived.shaft_in.toFixed(1) + " mm";
+
+            let isValid = true;
+            if (params.E >= (params.R / derived.P)) {
+                isValid = false;
+                ui.status_bar.innerText = "❌ فشل ميكانيكي: تداخل هندسي (Undercutting)";
+                ui.status_bar.className = "p-2 rounded font-bold text-center text-sm border bg-red-600 text-white border-red-800 shadow-lg";
+            } else if (derived.FoS < 1) {
+                isValid = false;
+                ui.status_bar.innerText = "⚠️ فشل الأداء: عزم المخفض غير كافٍ لرفع الحمل";
+                ui.status_bar.className = "p-2 rounded font-bold text-center text-sm border bg-yellow-500 text-slate-900 border-yellow-600 shadow-lg";
+            } else {
+                ui.status_bar.innerText = "✅ النظام مستقر وجاهز للرفع بأمان";
+                ui.status_bar.className = "p-2 rounded font-bold text-center text-sm border bg-emerald-600 text-white border-emerald-800 shadow-lg";
+            }
+
+            rebuild3DScene(isValid);
+            updateVisibility();
+        }
+
+        let ropeMesh, massMesh; // Needed for dynamic animation
+
+        function rebuild3DScene(isValid) {
+            clearGroup(grp_motor); clearGroup(grp_coupling); clearGroup(grp_shell);
+            clearGroup(grp_cam); clearGroup(grp_outpins); clearGroup(grp_drum);
+            
+            // clear rope/mass directly on winch group
+            const toRemove = [];
+            grp_winch.children.forEach(c => { if(c !== grp_drum) toRemove.push(c); });
+            toRemove.forEach(c => { if(c.geometry) c.geometry.dispose(); grp_winch.remove(c); });
+
+            if(grp_disc) { clearGroup(grp_disc); mainAssembly.remove(grp_disc); }
+
+            const exMotor = params.isExploded ? -120 : 0;
+            const exCoupling = params.isExploded ? -70 : 0;
+            const exHousingBack = params.isExploded ? -30 : 0;
+            const exHousingFront = params.isExploded ? 40 : 0;
+            const exOutput = params.isExploded ? 80 : 0;
+            const exWinch = params.isExploded ? 160 : 0;
+            const t = derived.thickness;
+
+            // 1. MOTOR
+            const mGeo = new THREE.CylinderGeometry(derived.motorRadius, derived.motorRadius, 120, 32); mGeo.rotateX(Math.PI/2);
+            const mBody = createCADMesh(mGeo, matMotor); mBody.position.z = -100 + exMotor;
+            grp_motor.add(mBody);
+            
+            for(let i = -50; i <= 50; i += 10) {
+                const finGeo = new THREE.TorusGeometry(derived.motorRadius + 3, 2, 8, 32);
+                const fin = createCADMesh(finGeo, matFins); fin.position.z = -100 + exMotor + i;
+                grp_motor.add(fin);
+            }
+
+            // 2. COUPLING
+            const sh1Geo = new THREE.CylinderGeometry(derived.shaft_in/2, derived.shaft_in/2, 40, 16); sh1Geo.rotateX(Math.PI/2);
+            const mShaft = createCADMesh(sh1Geo, matShaft); mShaft.position.z = -20 + exMotor;
+            grp_coupling.add(mShaft);
+
+            const cpGeo = new THREE.CylinderGeometry(derived.shaft_in + 12, derived.shaft_in + 12, 30, 16); cpGeo.rotateX(Math.PI/2);
+            const coupling = createCADMesh(cpGeo, matCoupling); coupling.position.z = -25 + exCoupling;
+            grp_coupling.add(coupling);
+
+            const sh2Geo = new THREE.CylinderGeometry(derived.shaft_in/2, derived.shaft_in/2, 30, 16); sh2Geo.rotateX(Math.PI/2);
+            const gShaft = createCADMesh(sh2Geo, matShaft); gShaft.position.z = 0 + exCoupling;
+            grp_coupling.add(gShaft);
+
+            // 3. CAM & BEARINGS
+            const camGeo = new THREE.CylinderGeometry(derived.cam_OD/2, derived.cam_OD/2, t-2, 32); camGeo.rotateX(Math.PI/2);
+            camGeo.translate(params.E, 0, 0); 
+            grp_cam.add(createCADMesh(camGeo, matCamObj));
+
+            const inRingGeo = new THREE.CylinderGeometry((derived.brg_ID/2)+1.5, derived.brg_ID/2, t-2.5, 32); inRingGeo.rotateX(Math.PI/2);
+            inRingGeo.translate(params.E, 0, 0); grp_cam.add(createCADMesh(inRingGeo, matBearing));
+
+            const rollerPCD = (derived.brg_ID/2) + 1.5 + 1.5;
+            const rollerGeo = new THREE.CylinderGeometry(1.5, 1.5, t-3, 16); rollerGeo.rotateX(Math.PI/2);
+            for(let i=0; i<18; i++){
+                const a = (i * Math.PI * 2) / 18;
+                const roller = createCADMesh(rollerGeo, matBearing); roller.position.set(params.E + rollerPCD * Math.cos(a), rollerPCD * Math.sin(a), 0);
+                grp_cam.add(roller);
+            }
+
+            // 4. HOUSING SHELL
+            const hBackGeo = new THREE.CylinderGeometry(derived.housing_OD/2, derived.housing_OD/2, 5, 64); hBackGeo.rotateX(Math.PI/2);
+            const backFlange = createCADMesh(hBackGeo, matHousingSolid); backFlange.position.z = -t/2 - 2.5 + exHousingBack;
+            grp_shell.add(backFlange);
+
+            const hFrontGeo = new THREE.CylinderGeometry(derived.housing_OD/2, derived.housing_OD/2, 5, 64); hFrontGeo.rotateX(Math.PI/2);
+            const frontFlange = createCADMesh(hFrontGeo, matHousingSolid); frontFlange.position.z = t/2 + 2.5 + exHousingFront;
+            grp_shell.add(frontFlange);
+
+            const shellGeo = new THREE.CylinderGeometry(derived.housing_OD/2, derived.housing_OD/2, t+10, 64, 1, true); shellGeo.rotateX(Math.PI/2);
+            grp_shell.add(createCADMesh(shellGeo, matHousingSolid));
+
+            const hPinGeo = new THREE.CylinderGeometry(derived.R_r, derived.R_r, t + (params.isExploded? 110 : 10), 16); hPinGeo.rotateX(Math.PI / 2);
+            for(let i=0; i<derived.P; i++){
+                const a = (i * Math.PI * 2) / derived.P;
+                const pin = createCADMesh(hPinGeo, matHousingPins); pin.position.set(params.R * Math.cos(a), params.R * Math.sin(a), 0);
+                grp_shell.add(pin);
+            }
+
+            // 5. CYCLOIDAL DISC
+            const shape = new THREE.Shape();
+            for(let i=0; i<=360; i++) {
+                const a = (i * Math.PI * 2) / 360;
+                const num = Math.sin(-params.L * a); const den = (params.R / (params.E * derived.P)) - Math.cos(-params.L * a);
+                const psi = Math.atan2(num, den);
+                const x = params.R * Math.cos(a) - derived.R_r * Math.cos(a + psi) - params.E * Math.cos(derived.P * a);
+                const y = params.R * Math.sin(a) - derived.R_r * Math.sin(a + psi) - params.E * Math.sin(derived.P * a);
+                if(i===0) shape.moveTo(x,y); else shape.lineTo(x,y);
+            }
+            shape.holes.push(new THREE.Path().absarc(0, 0, derived.brg_OD/2, 0, Math.PI * 2, false));
+            for(let i=0; i<8; i++){
+                const a = (i * Math.PI * 2) / 8;
+                shape.holes.push(new THREE.Path().absarc(derived.R_out * Math.cos(a), derived.R_out * Math.sin(a), derived.D_hole/2, 0, Math.PI * 2, false));
+            }
+            const discGeo = new THREE.ExtrudeGeometry(shape, { depth: t, bevelEnabled: false, curveSegments: 64 }); discGeo.center(); 
+            grp_disc = createCADMesh(discGeo, isValid ? matDiscObj : matDiscError, 30);
+            
+            // Add bearing outer ring to disc
+            const outRingGeo = new THREE.CylinderGeometry(derived.brg_OD/2, (derived.brg_OD/2)-1.5, t-2.5, 32); outRingGeo.rotateX(Math.PI/2);
+            grp_disc.add(createCADMesh(outRingGeo, matBearing));
+            mainAssembly.add(grp_disc);
+
+            // 6. OUTPUT PINS & CARRIER
+            const outPinGeo = new THREE.CylinderGeometry(derived.D_pin_out/2, derived.D_pin_out/2, t + 15, 16); outPinGeo.rotateX(Math.PI / 2);
+            for(let i=0; i<8; i++){
+                const a = (i * Math.PI * 2) / 8;
+                const pin = createCADMesh(outPinGeo, matOutputPinsObj); pin.position.set(derived.R_out * Math.cos(a), derived.R_out * Math.sin(a), exOutput + 5);
+                grp_outpins.add(pin);
+            }
+            const carrierGeo = new THREE.CylinderGeometry(derived.R_out + derived.D_pin_out, derived.R_out + derived.D_pin_out, 8, 32); carrierGeo.rotateX(Math.PI/2);
+            const carrier = createCADMesh(carrierGeo, matCarrier); carrier.position.z = t/2 + 10 + exOutput;
+            grp_outpins.add(carrier);
+
+            // 7. WINCH DRUM & ROPE
+            const outShaftLen = 20;
+            const osGeo = new THREE.CylinderGeometry(derived.shaft_out/2, derived.shaft_out/2, outShaftLen, 32); osGeo.rotateX(Math.PI/2);
+            const outShaft = createCADMesh(osGeo, matShaft); outShaft.position.z = t/2 + 10 + (outShaftLen/2) + exOutput;
+            grp_outpins.add(outShaft); // Shaft rotates with carrier
+
+            // Winch Base Position
+            grp_winch.position.z = t/2 + 10 + outShaftLen + exWinch + 20;
+
+            // Drum (Spool) - Rotating Part
+            const vDrumR = params.drum_r * 1000; // Visual scaling m to mm
+            const drumLen = 50;
+            const drumGeo = new THREE.CylinderGeometry(vDrumR, vDrumR, drumLen, 32); drumGeo.rotateX(Math.PI/2);
+            grp_drum.add(createCADMesh(drumGeo, matDrum));
+            
+            // Flanges for the drum
+            const dFlangeGeo = new THREE.CylinderGeometry(vDrumR + 10, vDrumR + 10, 4, 32); dFlangeGeo.rotateX(Math.PI/2);
+            const fl1 = createCADMesh(dFlangeGeo, matCarrier); fl1.position.z = -drumLen/2;
+            const fl2 = createCADMesh(dFlangeGeo, matCarrier); fl2.position.z = drumLen/2;
+            grp_drum.add(fl1); grp_drum.add(fl2);
+
+            // Rope & Mass (Static in rotation, dynamically scaled in Y)
+            const rCylGeo = new THREE.CylinderGeometry(2, 2, 1, 16); // unit height
+            rCylGeo.translate(0, -0.5, 0); // pivot at top
+            ropeMesh = createCADMesh(rCylGeo, matRope);
+            ropeMesh.position.set(vDrumR, 0, 0); // Tangent to drum right side
+            grp_winch.add(ropeMesh);
+
+            const massSize = Math.min(80, 30 + params.mass * 0.1);
+            const massGeo = new THREE.BoxGeometry(massSize, massSize, massSize);
+            massMesh = createCADMesh(massGeo, matMassObj);
+            grp_winch.add(massMesh);
+        }
+
+        // Listeners
+        ['in_power','in_speed','in_lobes','in_R','in_E','in_mass','in_drum'].forEach(id => document.getElementById(id).addEventListener('input', updateCalculations));
+        ['chk_explode','chk_section'].forEach(id => document.getElementById(id).addEventListener('change', updateCalculations));
+        
+        ['vis_motor','vis_coupling','vis_shell','vis_cam','vis_disc','vis_outpins','vis_winch'].forEach(id => {
+            document.getElementById(id).addEventListener('change', updateVisibility);
+        });
+
+        window.addEventListener('resize', () => {
+            camera.aspect = container.clientWidth / container.clientHeight; camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        });
+
+        // --- Animation Loop ---
+        let lastTime = 0;
+        function animate(timestamp) {
+            requestAnimationFrame(animate);
+            if (!lastTime) lastTime = timestamp; const dt = timestamp - lastTime; lastTime = timestamp;
+
+            controls.update();
+
+            let visualRPM = params.N_in;
+            if(visualRPM > 60) visualRPM = 20 + (params.N_in / 3000) * 40; 
+            
+            const radIn = (visualRPM * 2 * Math.PI) / 60;
+            angleIn += radIn * (dt / 1000);
+            const angleOut = -(angleIn / params.L); 
+
+            // Fast Rotation
+            grp_coupling.rotation.z = angleIn;
+            grp_cam.rotation.z = angleIn;
+            
+            // Wobbling Disc
+            if(grp_disc) {
+                grp_disc.position.x = params.E * Math.cos(angleIn); 
+                grp_disc.position.y = params.E * Math.sin(angleIn);
+                grp_disc.rotation.z = angleOut;
+            }
+
+            // Slow Output Rotation
+            grp_outpins.rotation.z = angleOut;
+            grp_drum.rotation.z = angleOut; // Only the drum rotates, not the whole winch group
+
+            // --- Rope & Mass Lift Simulation (Ping-Pong Motion) ---
+            if(ropeMesh && massMesh) {
+                const vDrumR = params.drum_r * 1000;
+                // We want the mass to lift up and drop down visually
+                const maxLift = 150; // max mm to lift
+                const travel = Math.abs((angleOut * vDrumR) % (maxLift * 2));
+                // Triangle wave: 0 -> maxLift -> 0
+                const liftAmount = travel > maxLift ? 2*maxLift - travel : travel;
+                
+                const baseRopeLen = 250;
+                const currentRopeLen = baseRopeLen - liftAmount;
+
+                ropeMesh.scale.y = currentRopeLen;
+                
+                const massSize = Math.min(80, 30 + params.mass * 0.1);
+                massMesh.position.set(vDrumR, -currentRopeLen - massSize/2, 0);
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        updateCalculations();
+        animate(0);
+    </script>
+</body>
+</html>
